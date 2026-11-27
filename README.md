@@ -18,7 +18,7 @@ Repositori ini berisi layanan backend **REST API** yang dibangun menggunakan **N
 ```text
 0263_API_bimbeltrack/
 ├── src/
-│   ├── config/        # Konfigurasi koneksi PostgreSQL & skema database
+│   ├── config/        # Konfigurasi koneksi PostgreSQL (db.js) & skema tabel (schema.sql)
 │   ├── controllers/   # Logika pemrosesan endpoint CRUDS & Auth JWT
 │   ├── middleware/    # Validasi JWT & pembatasan hak akses peran (Siswa/Tentor)
 │   ├── routes/        # Definisi rute endpoint REST API
@@ -32,10 +32,9 @@ Repositori ini berisi layanan backend **REST API** yang dibangun menggunakan **N
 
 ## :calendar: Progress Mingguan (Weekly Progress)
 
-### :date: Pertemuan 9-10 (16 November 2026 - 29 November 2026)
-* **Inisiasi & Setup Lingkungan API** (`7070676`): Initial commit repository API, konfigurasi `.gitignore`, `.env.example` (PostgreSQL & JWT), serta inisialisasi dependensi di `package.json`.
-* **Kerangka Struktur Folder & Server Dasar** (`33b0bef`): Penataan struktur direktori `src/` (`config`, `controllers`, `middleware`, `routes`) dan pembuatan entry point server Express dasar (`src/index.js`).
-* **Dokumentasi Awal README** (`3b9655b`): Penambahan dokumentasi deskripsi proyek, struktur folder, dan log progress mingguan.
+### :date: Pertemuan 9-10 (16 November 2026 - 26 November 2026)
+* **Inisiasi & Setup Lingkungan API** ( `7070676` ): Initial commit repository API, konfigurasi `.gitignore`, `.env.example` (PostgreSQL & JWT), serta inisialisasi dependensi di `package.json`.
+* **Kerangka Struktur Folder & Server Dasar** ( `33b0bef` , `3b9655b` , `9ff2862` ): Penataan struktur direktori `src/`, pembuatan entry point server Express dasar (`src/index.js`), serta dokumentasi awal `README.md`.
 
-### :date: Pertemuan 11 (Terjadwal Berikutnya)
-* Penyiapan koneksi basis data PostgreSQL, pembuatan 4 tabel relasional utama (`ProgramBimbel`, `ProfilTentor`, `JadwalSesi`, `CatatanEvaluasi`), dan implementasi autentikasi JWT (`Access Token` & `Refresh Token`).
+### :date: Pertemuan 11 (27 November 2026)
+* **Skema Basis Data & Koneksi PostgreSQL** ( `735ef67` , `626c2e8` ): Pembuatan skema 5 tabel relasional PostgreSQL sesuai ERD pada dokumen SRS (`users`, `profil_tentor`, `program_bimbel`, `jadwal_sesi`, `catatan_evaluasi`) di `src/config/schema.sql` serta konfigurasi koneksi pool `src/config/db.js`.

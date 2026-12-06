@@ -36,19 +36,26 @@ CREATE TABLE IF NOT EXISTS jadwal_sesi (
     siswa_id INT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
     tanggal DATE NOT NULL,
     jam_mulai TIME NOT NULL,
-    jam_selesai TIME NOT NULL CHECK (jam_selesai > jam_mulai),
+    jam_selesai TIME NOT NULL,
     metode_belajar VARCHAR(20) NOT NULL CHECK (metode_belajar IN ('Tatap Muka', 'Online')),
-    status_sesi VARCHAR(20) NOT NULL DEFAULT 'Menunggu' CHECK (status_sesi IN ('Menunggu', 'Terjadwal', 'Ditolak', 'Dibatalkan', 'Selesai'))
+    status_sesi VARCHAR(20) NOT NULL DEFAULT 'Menunggu'
+        CHECK (status_sesi IN ('Menunggu', 'Terjadwal', 'Ditolak', 'Dibatalkan', 'Selesai')),
+    CONSTRAINT chk_jadwal_waktu CHECK (jam_selesai > jam_mulai)
 );
 
 CREATE TABLE IF NOT EXISTS catatan_evaluasi (
     id SERIAL PRIMARY KEY,
     jadwal_sesi_id INT UNIQUE NOT NULL REFERENCES jadwal_sesi(id) ON DELETE RESTRICT,
     status_kehadiran VARCHAR(15) NOT NULL CHECK (status_kehadiran IN ('Hadir', 'Izin', 'Alpa')),
-    nilai_latihan INT CHECK (
+    nilai_latihan INT,
+    catatan_evaluasi TEXT,
+    tanggal_evaluasi DATE NOT NULL DEFAULT CURRENT_DATE,
+    CONSTRAINT chk_evaluasi_nilai_kehadiran CHECK (
         (status_kehadiran = 'Hadir' AND nilai_latihan BETWEEN 0 AND 100)
         OR (status_kehadiran IN ('Izin', 'Alpa') AND nilai_latihan IS NULL)
-    ),
-    catatan_evaluasi TEXT,
-    tanggal_evaluasi DATE NOT NULL DEFAULT CURRENT_DATE
+    )
 );
+
+CREATE INDEX IF NOT EXISTS idx_program_bimbel_tentor_id ON program_bimbel (tentor_id);
+CREATE INDEX IF NOT EXISTS idx_jadwal_sesi_program_tanggal ON jadwal_sesi (program_id, tanggal);
+CREATE INDEX IF NOT EXISTS idx_jadwal_sesi_siswa_tanggal ON jadwal_sesi (siswa_id, tanggal);

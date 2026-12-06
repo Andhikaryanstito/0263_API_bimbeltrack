@@ -2,7 +2,7 @@
 
 > **Backend REST API untuk BimbelTrack: Sistem Informasi Penjadwalan & Manajemen Sesi Bimbingan Belajar Siswa**  
 > Proyek Tugas Akhir Mata Kuliah Pengembangan Aplikasi Mobile (PAM) 2026  
-> **NIM:** 20240150263  
+> **NIM:** 20240140263  
 > **Akun GitHub:** [@Andhikaryanstito](https://github.com/Andhikaryanstito)  
 > **Mobile Repository:** [0263_bimbeltrack](https://github.com/Andhikaryanstito/0263_bimbeltrack)  
 
@@ -36,5 +36,6 @@ Repositori ini berisi layanan backend **REST API** yang dibangun menggunakan **N
 * **Inisiasi & Setup Lingkungan API** ( `7070676` ): Initial commit repository API, konfigurasi `.gitignore`, `.env.example` (PostgreSQL & JWT), serta inisialisasi dependensi di `package.json`.
 * **Kerangka Struktur Folder & Server Dasar** ( `33b0bef` , `3b9655b` , `9ff2862` ): Penataan struktur direktori `src/`, pembuatan entry point server Express dasar (`src/index.js`), serta dokumentasi awal `README.md`.
 
-### :date: Pertemuan 11 (27 November 2026)
-* **Skema Basis Data & Koneksi PostgreSQL** ( `735ef67` , `626c2e8` ): Pembuatan skema 5 tabel relasional PostgreSQL sesuai ERD pada dokumen SRS (`users`, `profil_tentor`, `program_bimbel`, `jadwal_sesi`, `catatan_evaluasi`) di `src/config/schema.sql` serta konfigurasi koneksi pool `src/config/db.js`.
+### :date: Pertemuan 11 (27 November 2026 - 6 Desember 2026)
+* **Skema Basis Data & Koneksi PostgreSQL** ( `735ef67` , `626c2e8` , `28fbcb4` , `e010adb` ): Pembuatan dan penyelarasan skema 5 tabel relasional PostgreSQL sesuai ERD pada dokumen SRS v1.0 (`users`, `profil_tentor`, `program_bimbel`, `jadwal_sesi`, `catatan_evaluasi`), perbaikan constraint `CHECK` lintas kolom, penambahan indeks pencarian, serta konfigurasi koneksi pool `src/config/db.js`.
+* **Middleware JWT, Autentikasi, dan Profil Tentor** ( `32ab874` , `22e373f` , `76d261e` ): Penambahan middleware verifikasi JWT & pembatasan peran (`authMiddleware.js`), implementasi endpoint `register`, `login`, `refresh`, dan `logout` (`authController.js` & `authRoutes.js`), serta implementasi `GET`/`PUT /api/tentor/profil` (`profilTentorController.js` & `profilTentorRoutes.js`).

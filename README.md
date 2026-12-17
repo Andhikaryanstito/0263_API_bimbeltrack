@@ -43,3 +43,6 @@ Repositori ini berisi layanan backend **REST API** yang dibangun menggunakan **N
 ### :date: Pertemuan 12 (7 Desember 2026 - 13 Desember 2026)
 * **CRUDS Program Bimbel & Proteksi Kepemilikan** ( `9d17f03` ): Implementasi penuh `GET`/`POST`/`PUT`/`DELETE /api/programs` beserta pencarian `?q=`, filter `?mine=true`, pemeriksaan kepemilikan `tentor_id` dari JWT, dan penanganan error `ON DELETE RESTRICT`.
 * **Manajemen Jadwal Sesi & Transaksi Anti-Bentrok** ( `e0eb4de` , `08b88dd` ): Implementasi `POST`/`GET`/`PUT` reschedule, `PUT /:id/status` (Setujui/Tolak), serta `PUT /:id/batal` dengan transaksi PostgreSQL, penguncian baris berurutan (Siswa lalu Tentor), validasi bentrok jadwal aktif (WIB), serta pendaftaran rute dan error handler global di `src/index.js`.
+
+### :date: Pertemuan 13 (14 Desember 2026 - 20 Desember 2026)
+* **Presensi & Evaluasi Hasil Belajar** ( `72dcbc6` , `35042aa` ): Implementasi `POST`/`PUT`/`GET /api/evaluasi` beserta pencarian `?q=`, validasi aturan nilai latihan (`0–100` saat `Hadir`, `NULL` saat `Izin`/`Alpa`), serta transaksi atomik pencatatan evaluasi dan perubahan status sesi menjadi `Selesai`.

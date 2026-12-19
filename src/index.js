@@ -7,6 +7,7 @@ const profilTentorRoutes = require('./routes/profilTentorRoutes');
 const programRoutes = require('./routes/programRoutes');
 const jadwalRoutes = require('./routes/jadwalRoutes');
 const evaluasiRoutes = require('./routes/evaluasiRoutes');
+const laporanRoutes = require('./routes/laporanRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -28,6 +29,7 @@ app.use('/api/tentor', profilTentorRoutes);
 app.use('/api/programs', programRoutes);
 app.use('/api/jadwal', jadwalRoutes);
 app.use('/api/evaluasi', evaluasiRoutes);
+app.use('/api/laporan', laporanRoutes);
 
 // Penanganan endpoint tidak ditemukan (404)
 app.use((req, res) => {

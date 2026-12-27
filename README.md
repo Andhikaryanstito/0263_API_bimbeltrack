@@ -46,3 +46,7 @@ Repositori ini berisi layanan backend **REST API** yang dibangun menggunakan **N
 
 ### :date: Pertemuan 13 (14 Desember 2026 - 20 Desember 2026)
 * **Presensi & Evaluasi Hasil Belajar** ( `72dcbc6` , `35042aa` ): Implementasi `POST`/`PUT`/`GET /api/evaluasi` beserta pencarian `?q=`, validasi aturan nilai latihan (`0–100` saat `Hadir`, `NULL` saat `Izin`/`Alpa`), serta transaksi atomik pencatatan evaluasi dan perubahan status sesi menjadi `Selesai`.
+
+### :date: Pertemuan 14 (21 Desember 2026 - 27 Desember 2026)
+* **Endpoint Data Laporan PDF (`GET /api/laporan/siswa` & `GET /api/laporan/tentor`)** ( `b290168` , `454dff6` ): Implementasi penyusunan ringkasan dan riwayat sesi selesai untuk laporan perkembangan belajar Siswa serta rekapitulasi kegiatan mengajar Tentor.
+* **Otomatisasi Inisialisasi Database** ( `npm run db:init` ): Penambahan `src/config/initDb.js` untuk membuat database `bimbeltrack_db` dan menerapkan `schema.sql` secara otomatis, serta penguncian versi dependensi melalui `package-lock.json`.

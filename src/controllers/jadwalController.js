@@ -80,10 +80,11 @@ async function createJadwal(req, res) {
   try {
     await client.query('BEGIN');
 
-    // Validasi waktu pada sisi PostgreSQL (WIB / Asia/Jakarta)
+    // Validasi waktu pada sisi PostgreSQL (WIB / Asia/Jakarta) sesuai SRS REQ-16 + batas maxDate +90 hari
     const timeCheck = await client.query(
       `SELECT ($2::time > $1::time) AS valid_range,
-              (($3::date + $1::time) > (NOW() AT TIME ZONE 'Asia/Jakarta')) AS is_future`,
+              (($3::date + $1::time) > (NOW() AT TIME ZONE 'Asia/Jakarta')) AS is_future,
+              ($3::date <= ((NOW() AT TIME ZONE 'Asia/Jakarta')::date + 90)) AS within_max_days`,
       [jam_mulai, jam_selesai, tanggal]
     );
 
@@ -100,6 +101,14 @@ async function createJadwal(req, res) {
       return res.status(400).json({
         status: 'error',
         message: 'Waktu mulai jadwal harus berada di masa depan.',
+      });
+    }
+
+    if (!timeCheck.rows[0].within_max_days) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({
+        status: 'error',
+        message: 'Tanggal pemesanan maksimal 90 hari ke depan.',
       });
     }
 
@@ -176,20 +185,28 @@ async function getJadwal(req, res) {
 
     if (req.user.role === 'siswa') {
       const result = await pool.query(
-        `SELECT js.id, js.program_id, js.siswa_id,
+        `SELECT js.id, js.program_id, js.siswa_id, pb.tentor_id,
                 to_char(js.tanggal, 'YYYY-MM-DD') AS tanggal,
                 to_char(js.jam_mulai, 'HH24:MI') AS jam_mulai,
                 to_char(js.jam_selesai, 'HH24:MI') AS jam_selesai,
                 js.metode_belajar, js.status_sesi,
                 pb.nama_program, pb.kategori_mapel, pb.jenjang_pendidikan,
                 u_tentor.nama_lengkap AS nama_tentor,
-                (js.status_sesi = 'Menunggu' AND (js.tanggal + js.jam_mulai) <= (NOW() AT TIME ZONE 'Asia/Jakarta')) AS is_expired
+                pt.gelar_akademik, pt.keahlian_mapel,
+                (js.status_sesi = 'Menunggu' AND (js.tanggal + js.jam_mulai) <= (NOW() AT TIME ZONE 'Asia/Jakarta')) AS is_expired,
+                ((js.tanggal + js.jam_selesai) <= (NOW() AT TIME ZONE 'Asia/Jakarta')) AS has_ended
          FROM jadwal_sesi js
          JOIN program_bimbel pb ON pb.id = js.program_id
          JOIN profil_tentor pt ON pt.id = pb.tentor_id
          JOIN users u_tentor ON u_tentor.id = pt.user_id
          WHERE js.siswa_id = $1
-         ORDER BY js.tanggal DESC, js.jam_mulai DESC`,
+         ORDER BY
+           CASE
+             WHEN js.status_sesi = 'Menunggu' AND (js.tanggal + js.jam_mulai) > (NOW() AT TIME ZONE 'Asia/Jakarta') THEN 1
+             WHEN js.status_sesi = 'Terjadwal' THEN 2
+             ELSE 3
+           END ASC,
+           js.tanggal ASC, js.jam_mulai ASC`,
         [req.user.id]
       );
 
@@ -206,24 +223,32 @@ async function getJadwal(req, res) {
     let searchClause = '';
     if (q && q.trim() !== '') {
       params.push(`%${q.trim()}%`);
-      searchClause = `AND u_siswa.nama_lengkap ILIKE $${params.length}`;
+      searchClause = `AND (u_siswa.nama_lengkap ILIKE $${params.length} OR u_siswa.email ILIKE $${params.length} OR pb.nama_program ILIKE $${params.length})`;
     }
 
     const result = await pool.query(
-      `SELECT js.id, js.program_id, js.siswa_id,
+      `SELECT js.id, js.program_id, js.siswa_id, pb.tentor_id,
               to_char(js.tanggal, 'YYYY-MM-DD') AS tanggal,
               to_char(js.jam_mulai, 'HH24:MI') AS jam_mulai,
               to_char(js.jam_selesai, 'HH24:MI') AS jam_selesai,
               js.metode_belajar, js.status_sesi,
               pb.nama_program, pb.kategori_mapel, pb.jenjang_pendidikan,
               u_siswa.nama_lengkap AS nama_siswa,
-              (js.status_sesi = 'Menunggu' AND (js.tanggal + js.jam_mulai) <= (NOW() AT TIME ZONE 'Asia/Jakarta')) AS is_expired
+              u_siswa.email AS email_siswa,
+              (js.status_sesi = 'Menunggu' AND (js.tanggal + js.jam_mulai) <= (NOW() AT TIME ZONE 'Asia/Jakarta')) AS is_expired,
+              ((js.tanggal + js.jam_selesai) <= (NOW() AT TIME ZONE 'Asia/Jakarta')) AS has_ended
        FROM jadwal_sesi js
        JOIN program_bimbel pb ON pb.id = js.program_id
        JOIN users u_siswa ON u_siswa.id = js.siswa_id
        WHERE pb.tentor_id = $1
          ${searchClause}
-       ORDER BY js.tanggal DESC, js.jam_mulai DESC`,
+       ORDER BY
+         CASE
+           WHEN js.status_sesi = 'Menunggu' AND (js.tanggal + js.jam_mulai) > (NOW() AT TIME ZONE 'Asia/Jakarta') THEN 1
+           WHEN js.status_sesi = 'Terjadwal' THEN 2
+           ELSE 3
+         END ASC,
+         js.tanggal ASC, js.jam_mulai ASC`,
       params
     );
 
@@ -260,7 +285,8 @@ async function rescheduleJadwal(req, res) {
 
     const timeCheck = await client.query(
       `SELECT ($2::time > $1::time) AS valid_range,
-              (($3::date + $1::time) > (NOW() AT TIME ZONE 'Asia/Jakarta')) AS is_future`,
+              (($3::date + $1::time) > (NOW() AT TIME ZONE 'Asia/Jakarta')) AS is_future,
+              ($3::date <= ((NOW() AT TIME ZONE 'Asia/Jakarta')::date + 90)) AS within_max_days`,
       [jam_mulai, jam_selesai, tanggal]
     );
 
@@ -277,6 +303,14 @@ async function rescheduleJadwal(req, res) {
       return res.status(400).json({
         status: 'error',
         message: 'Waktu mulai jadwal baru harus berada di masa depan.',
+      });
+    }
+
+    if (!timeCheck.rows[0].within_max_days) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({
+        status: 'error',
+        message: 'Tanggal reschedule maksimal 90 hari ke depan.',
       });
     }
 
@@ -368,32 +402,39 @@ async function rescheduleJadwal(req, res) {
 /**
  * PUT /api/jadwal/:id/status
  * Tentor pengampu menyetujui (Terjadwal) atau menolak (Ditolak) pengajuan Menunggu
- * yang belum melewati waktu mulai (SRS REQ-14).
+ * yang belum melewati waktu mulai di dalam transaksi anti-bentrok (SRS REQ-15 & REQ-16).
  */
 async function updateStatusJadwal(req, res) {
+  const jadwalId = Number(req.params.id);
+  const { status_sesi } = req.body;
+
+  if (!Number.isInteger(jadwalId) || jadwalId <= 0) {
+    return res.status(400).json({ status: 'error', message: 'ID jadwal tidak valid.' });
+  }
+
+  if (!['Terjadwal', 'Ditolak'].includes(status_sesi)) {
+    return res.status(400).json({
+      status: 'error',
+      message: "Status konfirmasi harus bernilai 'Terjadwal' atau 'Ditolak'.",
+    });
+  }
+
+  const client = await pool.connect();
   try {
-    const jadwalId = Number(req.params.id);
-    const { status_sesi } = req.body;
+    await client.query('BEGIN');
 
-    if (!Number.isInteger(jadwalId) || jadwalId <= 0) {
-      return res.status(400).json({ status: 'error', message: 'ID jadwal tidak valid.' });
-    }
-
-    if (!['Terjadwal', 'Ditolak'].includes(status_sesi)) {
-      return res.status(400).json({
-        status: 'error',
-        message: "Status konfirmasi harus bernilai 'Terjadwal' atau 'Ditolak'.",
-      });
-    }
-
-    const profilRes = await pool.query('SELECT id FROM profil_tentor WHERE user_id = $1', [req.user.id]);
+    const profilRes = await client.query('SELECT id FROM profil_tentor WHERE user_id = $1', [req.user.id]);
     if (profilRes.rows.length === 0) {
+      await client.query('ROLLBACK');
       return res.status(403).json({ status: 'error', message: 'Profil tentor tidak ditemukan.' });
     }
     const profilTentorId = profilRes.rows[0].id;
 
-    const existingRes = await pool.query(
-      `SELECT js.id, js.status_sesi, pb.tentor_id,
+    const existingRes = await client.query(
+      `SELECT js.id, js.siswa_id, js.status_sesi, pb.tentor_id,
+              to_char(js.tanggal, 'YYYY-MM-DD') AS tanggal,
+              to_char(js.jam_mulai, 'HH24:MI:SS') AS jam_mulai,
+              to_char(js.jam_selesai, 'HH24:MI:SS') AS jam_selesai,
               ((js.tanggal + js.jam_mulai) > (NOW() AT TIME ZONE 'Asia/Jakarta')) AS not_started
        FROM jadwal_sesi js
        JOIN program_bimbel pb ON pb.id = js.program_id
@@ -402,32 +443,69 @@ async function updateStatusJadwal(req, res) {
     );
 
     if (existingRes.rows.length === 0) {
+      await client.query('ROLLBACK');
       return res.status(404).json({ status: 'error', message: 'Jadwal sesi tidak ditemukan.' });
     }
 
     const jadwal = existingRes.rows[0];
     if (jadwal.tentor_id !== profilTentorId) {
+      await client.query('ROLLBACK');
       return res.status(403).json({
         status: 'error',
         message: 'Akses ditolak: Anda bukan Tentor pengampu jadwal ini.',
       });
     }
 
-    if (jadwal.status_sesi !== 'Menunggu') {
+    // Kunci baris berurutan (Siswa lalu Tentor) agar persetujuan aman dari race condition
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [jadwal.siswa_id]);
+    await client.query('SELECT id FROM profil_tentor WHERE id = $1 FOR UPDATE', [jadwal.tentor_id]);
+
+    // Baca ulang status terbaru setelah baris terkunci
+    const lockedRes = await client.query(
+      `SELECT status_sesi, ((tanggal + jam_mulai) > (NOW() AT TIME ZONE 'Asia/Jakarta')) AS not_started
+       FROM jadwal_sesi
+       WHERE id = $1
+       FOR UPDATE`,
+      [jadwalId]
+    );
+    const locked = lockedRes.rows[0];
+
+    if (locked.status_sesi !== 'Menunggu') {
+      await client.query('ROLLBACK');
       return res.status(400).json({
         status: 'error',
         message: 'Hanya pengajuan berstatus Menunggu yang dapat dikonfirmasi.',
       });
     }
 
-    if (!jadwal.not_started) {
+    if (!locked.not_started) {
+      await client.query('ROLLBACK');
       return res.status(400).json({
         status: 'error',
         message: 'Pengajuan jadwal ini sudah kedaluwarsa karena waktu mulai telah terlewati.',
       });
     }
 
-    const updated = await pool.query(
+    // Saat menyetujui menjadi Terjadwal, cek ulang bentrok lintas program untuk Siswa maupun Tentor
+    if (status_sesi === 'Terjadwal') {
+      const conflict = await hasScheduleConflict(client, {
+        siswaId: jadwal.siswa_id,
+        tentorId: jadwal.tentor_id,
+        tanggal: jadwal.tanggal,
+        jamMulai: jadwal.jam_mulai,
+        jamSelesai: jadwal.jam_selesai,
+        excludeJadwalId: jadwalId,
+      });
+      if (conflict) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({
+          status: 'error',
+          message: 'Tidak dapat menyetujui: jadwal bentrok dengan sesi aktif milik Siswa atau Tentor.',
+        });
+      }
+    }
+
+    const updated = await client.query(
       `UPDATE jadwal_sesi
        SET status_sesi = $1
        WHERE id = $2
@@ -438,17 +516,21 @@ async function updateStatusJadwal(req, res) {
       [status_sesi, jadwalId]
     );
 
+    await client.query('COMMIT');
     return res.status(200).json({
       status: 'success',
       message: status_sesi === 'Terjadwal' ? 'Jadwal sesi berhasil disetujui.' : 'Pengajuan jadwal sesi ditolak.',
       data: updated.rows[0],
     });
   } catch (err) {
+    await client.query('ROLLBACK');
     console.error('Error updateStatusJadwal:', err);
     return res.status(500).json({
       status: 'error',
       message: 'Terjadi kesalahan pada server saat memproses konfirmasi jadwal.',
     });
+  } finally {
+    client.release();
   }
 }
 

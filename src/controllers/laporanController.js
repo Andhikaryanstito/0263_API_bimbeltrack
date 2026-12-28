@@ -28,7 +28,10 @@ async function getLaporanSiswa(req, res) {
               js.status_sesi,
               pb.nama_program,
               pb.kategori_mapel,
+              pb.tentor_id,
               u_tentor.nama_lengkap AS nama_tentor,
+              pt.gelar_akademik,
+              pt.keahlian_mapel,
               ce.status_kehadiran,
               ce.nilai_latihan,
               ce.catatan_evaluasi,
@@ -120,6 +123,7 @@ async function getLaporanTentor(req, res) {
               pb.kategori_mapel,
               u_siswa.id AS siswa_id,
               u_siswa.nama_lengkap AS nama_siswa,
+              u_siswa.email AS email_siswa,
               ce.status_kehadiran,
               ce.nilai_latihan,
               ce.catatan_evaluasi

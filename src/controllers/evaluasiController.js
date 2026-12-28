@@ -1,13 +1,30 @@
 const pool = require('../config/db');
 
 const VALID_KEHADIRAN = ['Hadir', 'Izin', 'Alpa'];
+const CATATAN_FORBIDDEN_REGEX = /[<>$%#]|[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
 
-function validateEvaluasiInput(status_kehadiran, nilai_latihan) {
+function validateEvaluasiInput(status_kehadiran, nilai_latihan, catatan_evaluasi) {
   if (!status_kehadiran || !VALID_KEHADIRAN.includes(status_kehadiran)) {
     return {
       error: "Status kehadiran wajib diisi dengan 'Hadir', 'Izin', atau 'Alpa'.",
       normalizedNilai: null,
     };
+  }
+
+  if (catatan_evaluasi !== undefined && catatan_evaluasi !== null) {
+    const cleanCatatan = String(catatan_evaluasi).trim();
+    if (cleanCatatan.length > 500) {
+      return {
+        error: 'Catatan evaluasi maksimal 500 karakter.',
+        normalizedNilai: null,
+      };
+    }
+    if (cleanCatatan.length > 0 && CATATAN_FORBIDDEN_REGEX.test(cleanCatatan)) {
+      return {
+        error: 'Catatan evaluasi tidak boleh mengandung emoji atau simbol ilegal (< > $ % #).',
+        normalizedNilai: null,
+      };
+    }
   }
 
   if (status_kehadiran === 'Hadir') {
@@ -27,7 +44,7 @@ function validateEvaluasiInput(status_kehadiran, nilai_latihan) {
     return { error: null, normalizedNilai: parsedNilai };
   }
 
-  // Status 'Izin' atau 'Alpa' wajib bernilai NULL (SRS REQ-17)
+  // Status 'Izin' atau 'Alpa' wajib bernilai NULL (SRS REQ-19)
   if (nilai_latihan !== undefined && nilai_latihan !== null && nilai_latihan !== '') {
     return {
       error: 'Nilai latihan harus dikosongkan (NULL) apabila status kehadiran Izin atau Alpa.',
@@ -53,7 +70,11 @@ async function createEvaluasi(req, res) {
     });
   }
 
-  const { error, normalizedNilai } = validateEvaluasiInput(status_kehadiran, nilai_latihan);
+  const { error, normalizedNilai } = validateEvaluasiInput(
+    status_kehadiran,
+    nilai_latihan,
+    catatan_evaluasi
+  );
   if (error) {
     return res.status(400).json({ status: 'error', message: error });
   }
@@ -166,7 +187,11 @@ async function updateEvaluasi(req, res) {
     }
 
     const { status_kehadiran, nilai_latihan, catatan_evaluasi } = req.body;
-    const { error, normalizedNilai } = validateEvaluasiInput(status_kehadiran, nilai_latihan);
+    const { error, normalizedNilai } = validateEvaluasiInput(
+    status_kehadiran,
+    nilai_latihan,
+    catatan_evaluasi
+  );
     if (error) {
       return res.status(400).json({ status: 'error', message: error });
     }
@@ -258,8 +283,9 @@ async function getEvaluasi(req, res) {
                 to_char(js.tanggal, 'YYYY-MM-DD') AS tanggal_sesi,
                 to_char(js.jam_mulai, 'HH24:MI') AS jam_mulai,
                 to_char(js.jam_selesai, 'HH24:MI') AS jam_selesai,
-                pb.nama_program, pb.kategori_mapel,
-                u_tentor.nama_lengkap AS nama_tentor
+                pb.nama_program, pb.kategori_mapel, pb.tentor_id,
+                u_tentor.nama_lengkap AS nama_tentor,
+                pt.gelar_akademik
          FROM catatan_evaluasi ce
          JOIN jadwal_sesi js ON js.id = ce.jadwal_sesi_id
          JOIN program_bimbel pb ON pb.id = js.program_id
@@ -284,7 +310,7 @@ async function getEvaluasi(req, res) {
     let searchClause = '';
     if (q && q.trim() !== '') {
       params.push(`%${q.trim()}%`);
-      searchClause = `AND (pb.nama_program ILIKE $${params.length} OR u_siswa.nama_lengkap ILIKE $${params.length} OR COALESCE(ce.catatan_evaluasi, '') ILIKE $${params.length})`;
+      searchClause = `AND (pb.nama_program ILIKE $${params.length} OR u_siswa.nama_lengkap ILIKE $${params.length} OR u_siswa.email ILIKE $${params.length} OR COALESCE(ce.catatan_evaluasi, '') ILIKE $${params.length})`;
     }
 
     const result = await pool.query(
@@ -293,8 +319,9 @@ async function getEvaluasi(req, res) {
               to_char(js.tanggal, 'YYYY-MM-DD') AS tanggal_sesi,
               to_char(js.jam_mulai, 'HH24:MI') AS jam_mulai,
               to_char(js.jam_selesai, 'HH24:MI') AS jam_selesai,
-              pb.nama_program, pb.kategori_mapel,
-              u_siswa.nama_lengkap AS nama_siswa
+              js.siswa_id, pb.nama_program, pb.kategori_mapel,
+              u_siswa.nama_lengkap AS nama_siswa,
+              u_siswa.email AS email_siswa
        FROM catatan_evaluasi ce
        JOIN jadwal_sesi js ON js.id = ce.jadwal_sesi_id
        JOIN program_bimbel pb ON pb.id = js.program_id

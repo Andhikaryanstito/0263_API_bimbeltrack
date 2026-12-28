@@ -4,6 +4,111 @@ const jwt = require('jsonwebtoken');
 const pool = require('../config/db');
 
 const SALT_ROUNDS = 10;
+const EMAIL_REGEX = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+const NAMA_REGEX = /^[A-Za-z.']+(?: [A-Za-z.']+)*$/;
+const PASSWORD_ALLOWED_REGEX = /^[\x21-\x7E]+$/;
+
+// Helper untuk merapikan nama lengkap menjadi format Title Case
+function formatTitleCase(text) {
+  return text
+    .split(' ')
+    .filter(Boolean)
+    .map((word) =>
+      word
+        .split(/([.'])/)
+        .map((part) => {
+          if (part === '.' || part === "'" || part.length === 0) return part;
+          return part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
+        })
+        .join('')
+    )
+    .join(' ');
+}
+
+// Helper validasi format email ketat (tanpa spasi, titik ganda, emoji, atau simbol ilegal)
+function validateEmailStrict(rawEmail) {
+  if (typeof rawEmail !== 'string') {
+    return { error: 'Alamat email wajib diisi.', email: '' };
+  }
+  const normalized = rawEmail.trim().toLowerCase();
+  if (!normalized) {
+    return { error: 'Alamat email wajib diisi.', email: '' };
+  }
+  if (normalized.length > 100) {
+    return { error: 'Alamat email maksimal 100 karakter.', email: '' };
+  }
+  if (/\s/.test(normalized) || normalized.includes('..') || !EMAIL_REGEX.test(normalized)) {
+    return {
+      error: 'Format email tidak valid. Hindari spasi, titik berurutan, emoji, atau simbol ilegal.',
+      email: '',
+    };
+  }
+  const [localPart, domainPart] = normalized.split('@');
+  if (
+    !localPart ||
+    !domainPart ||
+    localPart.startsWith('.') ||
+    localPart.endsWith('.') ||
+    domainPart.startsWith('.') ||
+    domainPart.endsWith('.') ||
+    domainPart.startsWith('-') ||
+    domainPart.endsWith('-')
+  ) {
+    return {
+      error: 'Format email tidak valid. Periksa bagian sebelum dan sesudah tanda @.',
+      email: '',
+    };
+  }
+  return { error: null, email: normalized };
+}
+
+// Helper validasi nama lengkap (3-60 karakter, hanya huruf, spasi tunggal, titik, dan apostrof)
+function validateNamaStrict(rawNama) {
+  if (typeof rawNama !== 'string') {
+    return { error: 'Nama lengkap wajib diisi.', nama: '' };
+  }
+  const trimmed = rawNama.trim();
+  if (!trimmed) {
+    return { error: 'Nama lengkap wajib diisi.', nama: '' };
+  }
+  if (trimmed.length < 3 || trimmed.length > 60) {
+    return { error: 'Nama lengkap harus antara 3 sampai 60 karakter.', nama: '' };
+  }
+  if (trimmed.includes('..') || trimmed.includes("''") || !NAMA_REGEX.test(trimmed)) {
+    return {
+      error: "Nama lengkap hanya boleh berisi huruf, spasi tunggal, titik (.), dan apostrof (').",
+      nama: '',
+    };
+  }
+  const letterCount = (trimmed.match(/[A-Za-z]/g) || []).length;
+  if (letterCount < 3) {
+    return { error: 'Nama lengkap minimal mengandung 3 huruf.', nama: '' };
+  }
+  return { error: null, nama: formatTitleCase(trimmed) };
+}
+
+// Helper validasi kompleksitas kata sandi khusus saat registrasi akun baru
+function validatePasswordRegister(password) {
+  if (typeof password !== 'string' || password.length === 0) {
+    return 'Kata sandi wajib diisi.';
+  }
+  if (/\s/.test(password)) {
+    return 'Kata sandi tidak boleh mengandung spasi.';
+  }
+  if (password.length < 8) {
+    return 'Kata sandi minimal 8 karakter.';
+  }
+  if (password.length > 72) {
+    return 'Kata sandi maksimal 72 karakter.';
+  }
+  if (!PASSWORD_ALLOWED_REGEX.test(password)) {
+    return 'Kata sandi tidak boleh mengandung emoji atau karakter khusus tidak valid.';
+  }
+  if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+    return 'Kata sandi wajib mengandung minimal 1 huruf kapital, 1 huruf kecil, dan 1 angka.';
+  }
+  return null;
+}
 
 function hashRefreshToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
@@ -49,19 +154,37 @@ async function register(req, res) {
       });
     }
 
-    if (password.length < 6) {
+    const namaCheck = validateNamaStrict(nama_lengkap);
+    if (namaCheck.error) {
       return res.status(400).json({
         status: 'error',
-        message: 'Kata sandi minimal 6 karakter.',
+        message: namaCheck.error,
       });
     }
 
-    const normalizedEmail = email.trim().toLowerCase();
-    const existing = await pool.query('SELECT id FROM users WHERE email = $1', [normalizedEmail]);
+    const emailCheck = validateEmailStrict(email);
+    if (emailCheck.error) {
+      return res.status(400).json({
+        status: 'error',
+        message: emailCheck.error,
+      });
+    }
+
+    const passwordError = validatePasswordRegister(password);
+    if (passwordError) {
+      return res.status(400).json({
+        status: 'error',
+        message: passwordError,
+      });
+    }
+
+    const existing = await pool.query('SELECT id FROM users WHERE LOWER(email) = $1', [
+      emailCheck.email,
+    ]);
     if (existing.rows.length > 0) {
       return res.status(409).json({
         status: 'error',
-        message: 'Email sudah terdaftar. Gunakan email lain atau silakan login.',
+        message: 'Email sudah terdaftar lintas peran. Gunakan email lain atau silakan login.',
       });
     }
 
@@ -70,7 +193,7 @@ async function register(req, res) {
       `INSERT INTO users (nama_lengkap, email, password_hash, role)
        VALUES ($1, $2, $3, $4)
        RETURNING id, nama_lengkap, email, role, created_at`,
-      [nama_lengkap.trim(), normalizedEmail, passwordHash, role]
+      [namaCheck.nama, emailCheck.email, passwordHash, role]
     );
 
     return res.status(201).json({
@@ -102,10 +225,17 @@ async function login(req, res) {
       });
     }
 
-    const normalizedEmail = email.trim().toLowerCase();
+    const emailCheck = validateEmailStrict(email);
+    if (emailCheck.error) {
+      return res.status(400).json({
+        status: 'error',
+        message: emailCheck.error,
+      });
+    }
+
     const result = await pool.query(
-      'SELECT id, nama_lengkap, email, password_hash, role FROM users WHERE email = $1',
-      [normalizedEmail]
+      'SELECT id, nama_lengkap, email, password_hash, role FROM users WHERE LOWER(email) = $1',
+      [emailCheck.email]
     );
 
     if (result.rows.length === 0) {

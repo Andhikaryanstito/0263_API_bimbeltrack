@@ -1,8 +1,131 @@
 const pool = require('../config/db');
 
+const VALID_JENJANG = ['SD', 'SMP', 'SMA', 'UTBK/Umum'];
+const JUDUL_PROGRAM_REGEX = /^[A-Za-z0-9 \-&\(\)\/\+]+$/;
+const DESKRIPSI_FORBIDDEN_REGEX = /[<>$%#]/;
+
+function formatTitleCase(text) {
+  return text
+    .split(' ')
+    .filter(Boolean)
+    .map((word) => {
+      if (/^[A-Z0-9]{2,}$/.test(word)) return word;
+      return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+    })
+    .join(' ');
+}
+
+function parseTentorSubjects(raw) {
+  if (!raw) return [];
+  const commaParts = String(raw)
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const result = [];
+  for (const part of commaParts) {
+    if (part.toLowerCase() === 'algoritma & pemrograman') {
+      result.push('Algoritma & Pemrograman');
+    } else if (part.includes(' & ')) {
+      part
+        .split(' & ')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .forEach((s) => result.push(s));
+    } else {
+      result.push(part);
+    }
+  }
+  return result;
+}
+
+// Validasi ganda data program bimbel di sisi server (constraint DB CHECK biaya >= 0 tetap utuh)
+function validateProgramInput(
+  { nama_program, kategori_mapel, jenjang_pendidikan, deskripsi, jumlah_sesi, biaya },
+  allowedSubjects
+) {
+  if (
+    !nama_program ||
+    !kategori_mapel ||
+    !jenjang_pendidikan ||
+    jumlah_sesi === undefined ||
+    biaya === undefined
+  ) {
+    return {
+      error: 'Nama program, kategori mapel, jenjang pendidikan, jumlah sesi, dan biaya wajib diisi.',
+    };
+  }
+
+  const trimmedNama = String(nama_program).trim();
+  if (trimmedNama.length < 5 || trimmedNama.length > 60) {
+    return { error: 'Nama program harus antara 5 sampai 60 karakter.' };
+  }
+  if (!JUDUL_PROGRAM_REGEX.test(trimmedNama)) {
+    return {
+      error: 'Nama program hanya boleh berisi huruf, angka, spasi, dan tanda baca wajar (- & ( ) / +).',
+    };
+  }
+  if ((trimmedNama.match(/[A-Za-z]/g) || []).length < 2) {
+    return { error: 'Nama program wajib mengandung minimal 2 huruf.' };
+  }
+
+  const trimmedMapel = String(kategori_mapel).trim();
+  if (allowedSubjects.length > 0) {
+    const isMatched = allowedSubjects.some(
+      (s) => s.toLowerCase() === trimmedMapel.toLowerCase()
+    );
+    if (!isMatched) {
+      return {
+        error: `Mata pelajaran '${trimmedMapel}' tidak sesuai dengan keahlian pada Profil Tentor Anda.`,
+      };
+    }
+  }
+
+  const trimmedJenjang = String(jenjang_pendidikan).trim();
+  if (!VALID_JENJANG.includes(trimmedJenjang)) {
+    return {
+      error: `Jenjang pendidikan tidak valid. Pilih salah satu: ${VALID_JENJANG.join(', ')}.`,
+    };
+  }
+
+  const trimmedDeskripsi = deskripsi ? String(deskripsi).trim() : null;
+  if (trimmedDeskripsi && DESKRIPSI_FORBIDDEN_REGEX.test(trimmedDeskripsi)) {
+    return { error: 'Deskripsi materi tidak boleh mengandung simbol < > $ % #.' };
+  }
+
+  const parsedSesi = Number(jumlah_sesi);
+  if (!Number.isInteger(parsedSesi) || parsedSesi < 1 || parsedSesi > 100) {
+    return { error: 'Jumlah sesi harus berupa bilangan bulat antara 1 sampai 100.' };
+  }
+
+  const parsedBiaya = Number(biaya);
+  if (!Number.isFinite(parsedBiaya) || parsedBiaya < 10000 || parsedBiaya > 10000000) {
+    return { error: 'Biaya program harus antara Rp 10.000 sampai Rp 10.000.000.' };
+  }
+
+  return {
+    error: null,
+    data: {
+      namaProgram: formatTitleCase(trimmedNama),
+      kategoriMapel: trimmedMapel,
+      jenjangPendidikan: trimmedJenjang,
+      deskripsi: trimmedDeskripsi,
+      jumlahSesi: parsedSesi,
+      biaya: Math.round(parsedBiaya),
+    },
+  };
+}
+
+async function getProfilTentorByUserId(userId) {
+  const result = await pool.query(
+    'SELECT id, keahlian_mapel FROM profil_tentor WHERE user_id = $1',
+    [userId]
+  );
+  return result.rows.length > 0 ? result.rows[0] : null;
+}
+
 async function getProfilTentorIdByUserId(userId) {
-  const result = await pool.query('SELECT id FROM profil_tentor WHERE user_id = $1', [userId]);
-  return result.rows.length > 0 ? result.rows[0].id : null;
+  const profil = await getProfilTentorByUserId(userId);
+  return profil ? profil.id : null;
 }
 
 /**
@@ -18,7 +141,9 @@ async function getPrograms(req, res) {
 
     if (q && q.trim() !== '') {
       params.push(`%${q.trim()}%`);
-      conditions.push(`(pb.nama_program ILIKE $${params.length} OR pb.kategori_mapel ILIKE $${params.length})`);
+      conditions.push(
+        `(pb.nama_program ILIKE $${params.length} OR pb.kategori_mapel ILIKE $${params.length} OR u.nama_lengkap ILIKE $${params.length})`
+      );
     }
 
     if (mine === 'true' && req.user.role === 'tentor') {
@@ -112,37 +237,20 @@ async function getProgramById(req, res) {
  */
 async function createProgram(req, res) {
   try {
-    const profilTentorId = await getProfilTentorIdByUserId(req.user.id);
-    if (!profilTentorId) {
+    const profil = await getProfilTentorByUserId(req.user.id);
+    if (!profil) {
       return res.status(400).json({
         status: 'error',
         message: 'Lengkapi profil tentor terlebih dahulu sebelum menambahkan program bimbingan.',
       });
     }
 
-    const { nama_program, kategori_mapel, jenjang_pendidikan, deskripsi, jumlah_sesi, biaya } = req.body;
-
-    if (!nama_program || !kategori_mapel || !jenjang_pendidikan || jumlah_sesi === undefined || biaya === undefined) {
+    const allowedSubjects = parseTentorSubjects(profil.keahlian_mapel);
+    const validated = validateProgramInput(req.body, allowedSubjects);
+    if (validated.error) {
       return res.status(400).json({
         status: 'error',
-        message: 'Nama program, kategori mapel, jenjang pendidikan, jumlah sesi, dan biaya wajib diisi.',
-      });
-    }
-
-    const parsedSesi = Number(jumlah_sesi);
-    const parsedBiaya = Number(biaya);
-
-    if (!Number.isInteger(parsedSesi) || parsedSesi <= 0) {
-      return res.status(400).json({
-        status: 'error',
-        message: 'Jumlah sesi harus berupa bilangan bulat lebih dari 0.',
-      });
-    }
-
-    if (Number.isNaN(parsedBiaya) || parsedBiaya < 0) {
-      return res.status(400).json({
-        status: 'error',
-        message: 'Biaya program tidak boleh bernilai negatif.',
+        message: validated.error,
       });
     }
 
@@ -151,13 +259,13 @@ async function createProgram(req, res) {
        VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING id, tentor_id, nama_program, kategori_mapel, jenjang_pendidikan, deskripsi, jumlah_sesi, biaya`,
       [
-        profilTentorId,
-        nama_program.trim(),
-        kategori_mapel.trim(),
-        jenjang_pendidikan.trim(),
-        deskripsi ? deskripsi.trim() : null,
-        parsedSesi,
-        parsedBiaya,
+        profil.id,
+        validated.data.namaProgram,
+        validated.data.kategoriMapel,
+        validated.data.jenjangPendidikan,
+        validated.data.deskripsi,
+        validated.data.jumlahSesi,
+        validated.data.biaya,
       ]
     );
 
@@ -189,8 +297,8 @@ async function updateProgram(req, res) {
       });
     }
 
-    const profilTentorId = await getProfilTentorIdByUserId(req.user.id);
-    if (!profilTentorId) {
+    const profil = await getProfilTentorByUserId(req.user.id);
+    if (!profil) {
       return res.status(403).json({
         status: 'error',
         message: 'Akses ditolak: profil tentor tidak ditemukan.',
@@ -205,36 +313,19 @@ async function updateProgram(req, res) {
       });
     }
 
-    if (existing.rows[0].tentor_id !== profilTentorId) {
+    if (existing.rows[0].tentor_id !== profil.id) {
       return res.status(403).json({
         status: 'error',
         message: 'Akses ditolak: Anda tidak berhak mengubah program milik Tentor lain.',
       });
     }
 
-    const { nama_program, kategori_mapel, jenjang_pendidikan, deskripsi, jumlah_sesi, biaya } = req.body;
-
-    if (!nama_program || !kategori_mapel || !jenjang_pendidikan || jumlah_sesi === undefined || biaya === undefined) {
+    const allowedSubjects = parseTentorSubjects(profil.keahlian_mapel);
+    const validated = validateProgramInput(req.body, allowedSubjects);
+    if (validated.error) {
       return res.status(400).json({
         status: 'error',
-        message: 'Nama program, kategori mapel, jenjang pendidikan, jumlah sesi, dan biaya wajib diisi.',
-      });
-    }
-
-    const parsedSesi = Number(jumlah_sesi);
-    const parsedBiaya = Number(biaya);
-
-    if (!Number.isInteger(parsedSesi) || parsedSesi <= 0) {
-      return res.status(400).json({
-        status: 'error',
-        message: 'Jumlah sesi harus berupa bilangan bulat lebih dari 0.',
-      });
-    }
-
-    if (Number.isNaN(parsedBiaya) || parsedBiaya < 0) {
-      return res.status(400).json({
-        status: 'error',
-        message: 'Biaya program tidak boleh bernilai negatif.',
+        message: validated.error,
       });
     }
 
@@ -249,14 +340,14 @@ async function updateProgram(req, res) {
        WHERE id = $7 AND tentor_id = $8
        RETURNING id, tentor_id, nama_program, kategori_mapel, jenjang_pendidikan, deskripsi, jumlah_sesi, biaya`,
       [
-        nama_program.trim(),
-        kategori_mapel.trim(),
-        jenjang_pendidikan.trim(),
-        deskripsi ? deskripsi.trim() : null,
-        parsedSesi,
-        parsedBiaya,
+        validated.data.namaProgram,
+        validated.data.kategoriMapel,
+        validated.data.jenjangPendidikan,
+        validated.data.deskripsi,
+        validated.data.jumlahSesi,
+        validated.data.biaya,
         programId,
-        profilTentorId,
+        profil.id,
       ]
     );
 

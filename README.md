@@ -18,7 +18,7 @@ Repositori ini berisi layanan backend **REST API** yang dibangun menggunakan **N
 ```text
 0263_API_bimbeltrack/
 ├── src/
-│   ├── config/        # Konfigurasi koneksi PostgreSQL (db.js) & skema tabel (schema.sql)
+│   ├── config/        # Koneksi PostgreSQL (db.js), skema (schema.sql), initDb.js & seed.js
 │   ├── controllers/   # Logika pemrosesan endpoint CRUDS & Auth JWT
 │   ├── middleware/    # Validasi JWT & pembatasan hak akses peran (Siswa/Tentor)
 │   ├── routes/        # Definisi rute endpoint REST API
@@ -49,4 +49,7 @@ Repositori ini berisi layanan backend **REST API** yang dibangun menggunakan **N
 
 ### :date: Pertemuan 14 (21 Desember 2026 - 27 Desember 2026)
 * **Endpoint Data Laporan PDF (`GET /api/laporan/siswa` & `GET /api/laporan/tentor`)** ( `b290168` , `454dff6` ): Implementasi penyusunan ringkasan dan riwayat sesi selesai untuk laporan perkembangan belajar Siswa serta rekapitulasi kegiatan mengajar Tentor.
-* **Otomatisasi Inisialisasi Database** ( `npm run db:init` ): Penambahan `src/config/initDb.js` untuk membuat database `bimbeltrack_db` dan menerapkan `schema.sql` secara otomatis, serta penguncian versi dependensi melalui `package-lock.json`.
+* **Otomatisasi Inisialisasi Database** ( `d66838e` , `b1998e5` , `8157633` ): Penambahan `src/config/initDb.js` (`npm run db:init`) untuk membuat database `bimbeltrack_db` dan menerapkan `schema.sql` secara otomatis, serta penguncian versi dependensi melalui `package-lock.json`.
+
+### :date: Pertemuan 15 (28 Desember 2026 - 3 Januari 2027)
+* **Script Seed Data Uji Awal (`npm run db:seed`)**: Penambahan `src/config/seed.js` yang *idempotent* dan transaksional untuk mengisi akun uji dummy Tentor/Siswa, profil tentor, program bimbel, jadwal lintas status (`Selesai`, `Terjadwal`, `Menunggu`), serta contoh catatan evaluasi (`Hadir` bernilai dan `Izin` bernilai `NULL`).

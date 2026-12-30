@@ -3,6 +3,74 @@ const pool = require('../config/db');
 const VALID_METODE = ['Tatap Muka', 'Online'];
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_REGEX = /^\d{2}:\d{2}(:\d{2})?$/;
+const MIN_DURATION_MINUTES = 30;
+const MAX_DURATION_MINUTES = 180;
+const DAYS_ORDER = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+const JS_DAY_TO_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+const TIME_PAIR_REGEX = /(\d{1,2}[:.]\d{2})\s*[-–]\s*(\d{1,2}[:.]\d{2})/;
+
+function toMinutes(timeStr) {
+  const [h, m] = timeStr.replace('.', ':').split(':').map(Number);
+  return h * 60 + m;
+}
+
+// Parse jadwal_ketersediaan Tentor (mendukung format baru & format lama seed.js)
+function parseAvailability(raw) {
+  if (!raw || typeof raw !== 'string' || !raw.trim()) return null;
+
+  const selectedDays = new Set();
+  const rangeRegex = /(Senin|Selasa|Rabu|Kamis|Jumat|Sabtu|Minggu)\s*[-–]\s*(Senin|Selasa|Rabu|Kamis|Jumat|Sabtu|Minggu)/gi;
+  let rangeMatch;
+  while ((rangeMatch = rangeRegex.exec(raw)) !== null) {
+    const startIdx = DAYS_ORDER.findIndex((d) => d.toLowerCase() === rangeMatch[1].toLowerCase());
+    const endIdx = DAYS_ORDER.findIndex((d) => d.toLowerCase() === rangeMatch[2].toLowerCase());
+    if (startIdx !== -1 && endIdx !== -1 && startIdx <= endIdx) {
+      for (let i = startIdx; i <= endIdx; i++) {
+        selectedDays.add(DAYS_ORDER[i]);
+      }
+    }
+  }
+  for (const day of DAYS_ORDER) {
+    if (new RegExp(`\\b${day}\\b`, 'i').test(raw)) {
+      selectedDays.add(day);
+    }
+  }
+
+  const timeMatch = TIME_PAIR_REGEX.exec(raw);
+  if (selectedDays.size === 0 || !timeMatch) return null;
+
+  const startMin = toMinutes(timeMatch[1]);
+  const endMin = toMinutes(timeMatch[2]);
+  if (!Number.isFinite(startMin) || !Number.isFinite(endMin) || endMin <= startMin) return null;
+
+  return {
+    days: selectedDays,
+    startTime: timeMatch[1].replace('.', ':').padStart(5, '0'),
+    endTime: timeMatch[2].replace('.', ':').padStart(5, '0'),
+    startMin,
+    endMin,
+  };
+}
+
+// Validasi hari & rentang jam booking terhadap ketersediaan Tentor
+function validateAgainstAvailability(rawAvailability, tanggal, jamMulai, jamSelesai) {
+  const avail = parseAvailability(rawAvailability);
+  if (!avail) return null;
+
+  const parsedDate = new Date(`${tanggal}T00:00:00Z`);
+  const dayName = JS_DAY_TO_ID[parsedDate.getUTCDay()];
+  if (!avail.days.has(dayName)) {
+    const availableDays = DAYS_ORDER.filter((d) => avail.days.has(d)).join(', ');
+    return `Tentor tidak tersedia pada hari ${dayName}. Pilih hari sesuai ketersediaan Tentor (${availableDays}).`;
+  }
+
+  const reqStart = toMinutes(jamMulai);
+  const reqEnd = toMinutes(jamSelesai);
+  if (reqStart < avail.startMin || reqEnd > avail.endMin) {
+    return `Jam sesi harus berada dalam rentang ketersediaan Tentor (${avail.startTime} - ${avail.endTime} WIB).`;
+  }
+  return null;
+}
 
 function validateScheduleInput(tanggal, jam_mulai, jam_selesai, metode_belajar) {
   if (!tanggal || !jam_mulai || !jam_selesai || !metode_belajar) {
@@ -13,6 +81,19 @@ function validateScheduleInput(tanggal, jam_mulai, jam_selesai, metode_belajar) 
   }
   if (!TIME_REGEX.test(jam_mulai) || !TIME_REGEX.test(jam_selesai)) {
     return 'Format jam tidak valid (gunakan HH:MM).';
+  }
+  const durationMinutes = toMinutes(jam_selesai) - toMinutes(jam_mulai);
+  if (durationMinutes <= 0) {
+    return 'Jam selesai harus lebih besar dari jam mulai pada tanggal yang sama.';
+  }
+  if (durationMinutes < MIN_DURATION_MINUTES) {
+    return `Durasi sesi minimal ${MIN_DURATION_MINUTES} menit.`;
+  }
+  if (durationMinutes > MAX_DURATION_MINUTES) {
+    return `Durasi sesi maksimal ${MAX_DURATION_MINUTES / 60} jam (${MAX_DURATION_MINUTES} menit).`;
+  }
+  if (durationMinutes % 30 !== 0) {
+    return 'Durasi sesi harus kelipatan 30 menit (30, 60, 90, 120, 150, atau 180 menit).';
   }
   if (!VALID_METODE.includes(metode_belajar)) {
     return "Metode belajar tidak valid. Pilih 'Tatap Muka' atau 'Online'.";
@@ -113,7 +194,10 @@ async function createJadwal(req, res) {
     }
 
     const programRes = await client.query(
-      'SELECT id, tentor_id FROM program_bimbel WHERE id = $1',
+      `SELECT pb.id, pb.tentor_id, pt.jadwal_ketersediaan
+       FROM program_bimbel pb
+       JOIN profil_tentor pt ON pt.id = pb.tentor_id
+       WHERE pb.id = $1`,
       [programId]
     );
     if (programRes.rows.length === 0) {
@@ -125,6 +209,16 @@ async function createJadwal(req, res) {
     }
 
     const tentorId = programRes.rows[0].tentor_id;
+    const availError = validateAgainstAvailability(
+      programRes.rows[0].jadwal_ketersediaan,
+      tanggal,
+      jam_mulai,
+      jam_selesai
+    );
+    if (availError) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ status: 'error', message: availError });
+    }
 
     // Penguncian baris dalam urutan konsisten: Siswa terlebih dahulu, lalu Tentor (mencegah deadlock)
     await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
@@ -192,7 +286,7 @@ async function getJadwal(req, res) {
                 js.metode_belajar, js.status_sesi,
                 pb.nama_program, pb.kategori_mapel, pb.jenjang_pendidikan,
                 u_tentor.nama_lengkap AS nama_tentor,
-                pt.gelar_akademik, pt.keahlian_mapel,
+                pt.gelar_akademik, pt.keahlian_mapel, pt.jadwal_ketersediaan,
                 (js.status_sesi = 'Menunggu' AND (js.tanggal + js.jam_mulai) <= (NOW() AT TIME ZONE 'Asia/Jakarta')) AS is_expired,
                 ((js.tanggal + js.jam_selesai) <= (NOW() AT TIME ZONE 'Asia/Jakarta')) AS has_ended
          FROM jadwal_sesi js
@@ -315,10 +409,11 @@ async function rescheduleJadwal(req, res) {
     }
 
     const existingRes = await client.query(
-      `SELECT js.id, js.siswa_id, js.status_sesi, pb.tentor_id,
+      `SELECT js.id, js.siswa_id, js.status_sesi, pb.tentor_id, pt.jadwal_ketersediaan,
               ((js.tanggal + js.jam_mulai) > (NOW() AT TIME ZONE 'Asia/Jakarta')) AS not_started
        FROM jadwal_sesi js
        JOIN program_bimbel pb ON pb.id = js.program_id
+       JOIN profil_tentor pt ON pt.id = pb.tentor_id
        WHERE js.id = $1`,
       [jadwalId]
     );
@@ -343,6 +438,17 @@ async function rescheduleJadwal(req, res) {
         status: 'error',
         message: 'Hanya jadwal berstatus Menunggu atau Terjadwal yang belum dimulai yang dapat diubah.',
       });
+    }
+
+    const availError = validateAgainstAvailability(
+      jadwal.jadwal_ketersediaan,
+      tanggal,
+      jam_mulai,
+      jam_selesai
+    );
+    if (availError) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ status: 'error', message: availError });
     }
 
     // Penguncian baris konsisten: Siswa lalu Tentor
@@ -623,9 +729,66 @@ async function batalJadwal(req, res) {
   }
 }
 
+/**
+ * GET /api/jadwal/slot-terisi?tentor_id=...&tanggal=YYYY-MM-DD[&exclude_id=...]
+ * Menampilkan rentang jam yang sudah terisi (aktif) pada tanggal & Tentor tertentu
+ * tanpa membocorkan nama, email, atau ID Siswa lain (menjaga privasi & UX anti-bentrok REQ-22).
+ */
+async function getBookedSlots(req, res) {
+  try {
+    const tentorId = parseInt(req.query.tentor_id, 10);
+    const tanggal = req.query.tanggal ? String(req.query.tanggal).trim() : '';
+    const excludeId = req.query.exclude_id ? parseInt(req.query.exclude_id, 10) : null;
+
+    if (!Number.isInteger(tentorId) || tentorId <= 0 || !DATE_REGEX.test(tanggal)) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Parameter tentor_id dan tanggal (YYYY-MM-DD) wajib valid.',
+      });
+    }
+
+    const params = [tentorId, tanggal];
+    let excludeClause = '';
+    if (Number.isInteger(excludeId) && excludeId > 0) {
+      params.push(excludeId);
+      excludeClause = `AND js.id <> $${params.length}`;
+    }
+
+    // Hanya kembalikan jam_mulai, jam_selesai, dan status_sesi (tanpa identitas Siswa lain)
+    const result = await pool.query(
+      `SELECT to_char(js.jam_mulai, 'HH24:MI') AS jam_mulai,
+              to_char(js.jam_selesai, 'HH24:MI') AS jam_selesai,
+              js.status_sesi
+       FROM jadwal_sesi js
+       JOIN program_bimbel pb ON pb.id = js.program_id
+       WHERE pb.tentor_id = $1
+         AND js.tanggal = $2::date
+         AND (
+           (js.status_sesi = 'Menunggu' AND (js.tanggal + js.jam_mulai) > (NOW() AT TIME ZONE 'Asia/Jakarta'))
+           OR (js.status_sesi = 'Terjadwal' AND (js.tanggal + js.jam_selesai) > (NOW() AT TIME ZONE 'Asia/Jakarta'))
+         )
+         ${excludeClause}
+       ORDER BY js.jam_mulai ASC`,
+      params
+    );
+
+    return res.status(200).json({
+      status: 'success',
+      data: result.rows,
+    });
+  } catch (err) {
+    console.error('Error getBookedSlots:', err);
+    return res.status(500).json({
+      status: 'error',
+      message: 'Terjadi kesalahan pada server saat memuat slot jadwal Tentor.',
+    });
+  }
+}
+
 module.exports = {
   createJadwal,
   getJadwal,
+  getBookedSlots,
   rescheduleJadwal,
   updateStatusJadwal,
   batalJadwal,

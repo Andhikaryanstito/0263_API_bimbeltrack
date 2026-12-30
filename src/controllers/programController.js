@@ -98,8 +98,16 @@ function validateProgramInput(
   }
 
   const parsedBiaya = Number(biaya);
-  if (!Number.isFinite(parsedBiaya) || parsedBiaya < 10000 || parsedBiaya > 10000000) {
-    return { error: 'Biaya program harus antara Rp 10.000 sampai Rp 10.000.000.' };
+  if (!Number.isFinite(parsedBiaya) || parsedBiaya < 20000 || parsedBiaya > 10000000) {
+    return { error: 'Biaya program harus antara Rp 20.000 sampai Rp 10.000.000.' };
+  }
+  const minBiayaPerSesi = 20000;
+  const minTotalBiaya = parsedSesi * minBiayaPerSesi;
+  if (parsedBiaya < minTotalBiaya) {
+    const formattedMin = minTotalBiaya.toLocaleString('id-ID');
+    return {
+      error: `Biaya minimal Rp 20.000 per pertemuan (untuk ${parsedSesi} pertemuan minimal Rp ${formattedMin}).`,
+    };
   }
 
   return {

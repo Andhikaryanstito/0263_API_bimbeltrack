@@ -36,7 +36,7 @@ function authenticateToken(req, res, next) {
 
 /**
  * Middleware Role-Based Access Control (RBAC) untuk memisahkan hak akses
- * peran 'siswa' dan 'tentor' (sesuai SRS REQ-4 & 5.3).
+ * peran 'siswa' dan 'tentor' (sesuai SRS REQ-5 & 5.3).
  */
 function authorizeRole(...allowedRoles) {
   return (req, res, next) => {

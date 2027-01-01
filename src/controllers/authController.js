@@ -134,7 +134,7 @@ function generateTokens(user) {
 
 /**
  * POST /api/auth/register
- * Registrasi akun mandiri sebagai 'siswa' atau 'tentor' (SRS REQ-1 & REQ-5).
+ * Registrasi akun mandiri sebagai 'siswa' atau 'tentor' (SRS REQ-1 & REQ-6).
  */
 async function register(req, res) {
   try {

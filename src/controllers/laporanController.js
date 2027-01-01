@@ -3,7 +3,7 @@ const pool = require('../config/db');
 /**
  * GET /api/laporan/siswa
  * Mengambil ringkasan dan riwayat perkembangan belajar milik Siswa yang sedang login
- * untuk disusun menjadi berkas PDF lokal pada perangkat Android (SRS REQ-19).
+ * untuk disusun menjadi berkas PDF lokal pada perangkat Android (SRS REQ-21).
  */
 async function getLaporanSiswa(req, res) {
   try {
@@ -85,7 +85,7 @@ async function getLaporanSiswa(req, res) {
 /**
  * GET /api/laporan/tentor
  * Mengambil rekapitulasi kegiatan mengajar pada sesi yang diampu Tentor yang sedang login
- * untuk disusun menjadi berkas PDF lokal pada perangkat Android (SRS REQ-20).
+ * untuk disusun menjadi berkas PDF lokal pada perangkat Android (SRS REQ-22).
  */
 async function getLaporanTentor(req, res) {
   try {

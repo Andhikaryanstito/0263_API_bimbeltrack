@@ -3,6 +3,7 @@ const express = require('express');
 const router = express.Router();
 const {
   getPrograms,
+  getMyPrograms,
   getProgramById,
   createProgram,
   updateProgram,
@@ -12,6 +13,8 @@ const { authenticateToken, authorizeRole } = require('../middleware/authMiddlewa
 
 // Read & Search katalog program (?q= dan ?mine=true)
 router.get('/', authenticateToken, getPrograms);
+// Read daftar program milik Tentor yang sedang login (selaras SRS Activity Diagram B.2.7)
+router.get('/me', authenticateToken, authorizeRole('tentor'), getMyPrograms);
 // Read detail program beserta profil Tentor pengampu
 router.get('/:id', authenticateToken, getProgramById);
 // Create program baru (khusus Tentor yang sudah melengkapi profil)

@@ -102,7 +102,7 @@ function validateScheduleInput(tanggal, jam_mulai, jam_selesai, metode_belajar) 
 }
 
 /**
- * Mengecek irisan jadwal aktif untuk Siswa maupun Tentor pengampu di dalam transaksi (SRS REQ-22).
+ * Mengecek irisan jadwal aktif untuk Siswa maupun Tentor pengampu di dalam transaksi (SRS REQ-16).
  * Jadwal aktif mencakup:
  * - Menunggu yang gabungan (tanggal + jam_mulai) belum lewat
  * - Terjadwal yang gabungan (tanggal + jam_selesai) belum lewat
@@ -139,7 +139,7 @@ async function hasScheduleConflict(client, { siswaId, tentorId, tanggal, jamMula
 /**
  * POST /api/jadwal
  * Siswa memesan jadwal sesi baru dalam transaksi PostgreSQL dengan penguncian baris
- * Siswa lalu Tentor secara berurutan untuk mencegah bentrok dan race condition (SRS REQ-11 & REQ-22).
+ * Siswa lalu Tentor secara berurutan untuk mencegah bentrok dan race condition (SRS REQ-12 & REQ-16).
  */
 async function createJadwal(req, res) {
   const { program_id, tanggal, jam_mulai, jam_selesai, metode_belajar } = req.body;
@@ -271,7 +271,7 @@ async function createJadwal(req, res) {
 /**
  * GET /api/jadwal
  * Menampilkan daftar jadwal sesuai peran (Siswa melihat miliknya; Tentor melihat jadwal program
- * yang diampunya serta mendukung pencarian ?q= berdasarkan nama Siswa - SRS REQ-11 & REQ-14).
+ * yang diampunya serta mendukung pencarian ?q= berdasarkan nama Siswa - SRS REQ-12 & REQ-15).
  */
 async function getJadwal(req, res) {
   try {
@@ -288,6 +288,7 @@ async function getJadwal(req, res) {
                 u_tentor.nama_lengkap AS nama_tentor,
                 pt.gelar_akademik, pt.keahlian_mapel, pt.jadwal_ketersediaan,
                 (js.status_sesi = 'Menunggu' AND (js.tanggal + js.jam_mulai) <= (NOW() AT TIME ZONE 'Asia/Jakarta')) AS is_expired,
+                ((js.tanggal + js.jam_mulai) <= (NOW() AT TIME ZONE 'Asia/Jakarta')) AS has_started,
                 ((js.tanggal + js.jam_selesai) <= (NOW() AT TIME ZONE 'Asia/Jakarta')) AS has_ended
          FROM jadwal_sesi js
          JOIN program_bimbel pb ON pb.id = js.program_id
@@ -330,6 +331,7 @@ async function getJadwal(req, res) {
               u_siswa.nama_lengkap AS nama_siswa,
               u_siswa.email AS email_siswa,
               (js.status_sesi = 'Menunggu' AND (js.tanggal + js.jam_mulai) <= (NOW() AT TIME ZONE 'Asia/Jakarta')) AS is_expired,
+              ((js.tanggal + js.jam_mulai) <= (NOW() AT TIME ZONE 'Asia/Jakarta')) AS has_started,
               ((js.tanggal + js.jam_selesai) <= (NOW() AT TIME ZONE 'Asia/Jakarta')) AS has_ended
        FROM jadwal_sesi js
        JOIN program_bimbel pb ON pb.id = js.program_id
@@ -359,7 +361,7 @@ async function getJadwal(req, res) {
 /**
  * PUT /api/jadwal/:id
  * Reschedule oleh Siswa pemilik jadwal (status Menunggu/Terjadwal, sebelum jam mulai).
- * Program & Tentor tetap, validasi bentrok dalam transaksi, status kembali menjadi Menunggu (SRS REQ-12).
+ * Program & Tentor tetap, validasi bentrok dalam transaksi, status kembali menjadi Menunggu (SRS REQ-13).
  */
 async function rescheduleJadwal(req, res) {
   const jadwalId = Number(req.params.id);
@@ -642,7 +644,7 @@ async function updateStatusJadwal(req, res) {
 
 /**
  * PUT /api/jadwal/:id/batal
- * Pembatalan jadwal (status menjadi Dibatalkan tanpa menghapus baris data - SRS REQ-13):
+ * Pembatalan jadwal (status menjadi Dibatalkan tanpa menghapus baris data - SRS REQ-14):
  * - Siswa pemilik: boleh membatalkan status Menunggu atau Terjadwal sebelum jam mulai.
  * - Tentor pengampu: boleh membatalkan status Terjadwal sebelum jam mulai.
  */
@@ -732,7 +734,7 @@ async function batalJadwal(req, res) {
 /**
  * GET /api/jadwal/slot-terisi?tentor_id=...&tanggal=YYYY-MM-DD[&exclude_id=...]
  * Menampilkan rentang jam yang sudah terisi (aktif) pada tanggal & Tentor tertentu
- * tanpa membocorkan nama, email, atau ID Siswa lain (menjaga privasi & UX anti-bentrok REQ-22).
+ * tanpa membocorkan nama, email, atau ID Siswa lain (menjaga privasi & UX anti-bentrok REQ-16).
  */
 async function getBookedSlots(req, res) {
   try {

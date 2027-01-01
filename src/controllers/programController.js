@@ -138,8 +138,8 @@ async function getProfilTentorIdByUserId(userId) {
 
 /**
  * GET /api/programs
- * Menampilkan katalog program bimbel + profil Tentor, mendukung pencarian ?q= (SRS REQ-9 & REQ-10)
- * serta filter ?mine=true khusus Tentor untuk daftar program miliknya sendiri (SRS REQ-7).
+ * Menampilkan katalog program bimbel + profil Tentor, mendukung pencarian ?q= (SRS REQ-10 & REQ-11)
+ * serta filter ?mine=true khusus Tentor untuk daftar program miliknya sendiri (SRS REQ-8).
  */
 async function getPrograms(req, res) {
   try {
@@ -194,6 +194,15 @@ async function getPrograms(req, res) {
 }
 
 /**
+ * GET /api/programs/me
+ * Alias khusus Tentor untuk mengambil daftar program miliknya sendiri (selaras SRS Activity Diagram B.2.7).
+ */
+async function getMyPrograms(req, res) {
+  req.query.mine = 'true';
+  return getPrograms(req, res);
+}
+
+/**
  * GET /api/programs/:id
  * Menampilkan rincian satu program bimbel beserta profil dan panduan ketersediaan Tentor.
  */
@@ -241,7 +250,7 @@ async function getProgramById(req, res) {
 
 /**
  * POST /api/programs
- * Tentor menambahkan program bimbel baru; tentor_id diisi otomatis dari profil_tentor.id via JWT (SRS REQ-6).
+ * Tentor menambahkan program bimbel baru; tentor_id diisi otomatis dari profil_tentor.id via JWT (SRS REQ-7).
  */
 async function createProgram(req, res) {
   try {
@@ -293,7 +302,7 @@ async function createProgram(req, res) {
 
 /**
  * PUT /api/programs/:id
- * Tentor memperbarui informasi program miliknya sendiri tanpa mengubah tentor_id (SRS REQ-7 & 5.3).
+ * Tentor memperbarui informasi program miliknya sendiri tanpa mengubah tentor_id (SRS REQ-8 & 5.3).
  */
 async function updateProgram(req, res) {
   try {
@@ -375,7 +384,7 @@ async function updateProgram(req, res) {
 
 /**
  * DELETE /api/programs/:id
- * Tentor menghapus program miliknya sendiri hanya jika belum memiliki jadwal_sesi (ON DELETE RESTRICT - SRS REQ-7).
+ * Tentor menghapus program miliknya sendiri hanya jika belum memiliki jadwal_sesi (ON DELETE RESTRICT - SRS REQ-8).
  */
 async function deleteProgram(req, res) {
   try {
@@ -447,6 +456,7 @@ async function deleteProgram(req, res) {
 
 module.exports = {
   getPrograms,
+  getMyPrograms,
   getProgramById,
   createProgram,
   updateProgram,

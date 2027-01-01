@@ -2,7 +2,7 @@ const pool = require('../config/db');
 
 const GELAR_REGEX = /^[A-Za-z., ]+$/;
 const TELEPON_REGEX = /^(08|62)[0-9]{8,13}$/;
-const SUBJECT_REGEX = /^[A-Za-z.&/ -]+$/;
+const SUBJECT_REGEX = /^[A-Za-z.,&/ -]+$/;
 const VALID_DAYS = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 const TIME_PAIR_REGEX = /(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/;
 

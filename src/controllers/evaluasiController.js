@@ -57,7 +57,7 @@ function validateEvaluasiInput(status_kehadiran, nilai_latihan, catatan_evaluasi
 /**
  * POST /api/evaluasi
  * Tentor pengampu mencatat presensi & evaluasi pertama kali pada sesi Terjadwal yang telah selesai.
- * INSERT catatan_evaluasi dan UPDATE status_sesi = 'Selesai' berjalan dalam satu transaksi (SRS REQ-15 & REQ-17).
+ * INSERT catatan_evaluasi dan UPDATE status_sesi = 'Selesai' berjalan dalam satu transaksi (SRS REQ-17 & REQ-19).
  */
 async function createEvaluasi(req, res) {
   const { jadwal_sesi_id, status_kehadiran, nilai_latihan, catatan_evaluasi } = req.body;
@@ -177,7 +177,7 @@ async function createEvaluasi(req, res) {
 /**
  * PUT /api/evaluasi/:id
  * Tentor pengampu memperbarui kehadiran, nilai latihan, dan catatan pada sesi berstatus Selesai
- * tanpa mengubah status_sesi kembali menjadi Terjadwal (SRS REQ-16 & REQ-17).
+ * tanpa mengubah status_sesi kembali menjadi Terjadwal (SRS REQ-18 & REQ-19).
  */
 async function updateEvaluasi(req, res) {
   try {
@@ -263,7 +263,7 @@ async function updateEvaluasi(req, res) {
 
 /**
  * GET /api/evaluasi
- * Melihat dan mencari (?q=) riwayat evaluasi sesuai kepemilikan peran pada JWT (SRS REQ-18).
+ * Melihat dan mencari (?q=) riwayat evaluasi sesuai kepemilikan peran pada JWT (SRS REQ-20).
  */
 async function getEvaluasi(req, res) {
   try {
